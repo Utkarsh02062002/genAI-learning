@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field
+from typing import Literal 
  
 class UserCreate(BaseModel): # what is base model and why are we passing it as an argument here?
     username:str
@@ -8,4 +9,13 @@ class UserCreate(BaseModel): # what is base model and why are we passing it as a
 
 class UserResponse(BaseModel):
     username: str
-    token_limit: int    
+    token_limit: int
+
+class ExtractRequest(BaseModel):
+    username: str
+    raw_text: str = Field(min_length =5)
+
+class TicketExtraction(BaseModel):
+    category: Literal["bug", "feature", "billing","outage","other"]
+    urgency : int = Field(ge=1,le=5)
+    action_item : str

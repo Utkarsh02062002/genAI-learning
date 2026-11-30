@@ -1,8 +1,10 @@
 from fastapi import FastAPI, HTTPException, status
 from database import init_db, create_user, get_user
-from schemas import UserCreate, UserResponse
+from schemas import UserCreate, UserResponse, TicketExtraction, ExtractRequest
 import sqlite3
 from contextlib import asynccontextmanager
+from llm_client import extract_ticket
+
 
 # A **lifespan** **handler** lets you define code that runs 
 # **right before the server starts accepting requests**, and right after it shuts down:
@@ -17,6 +19,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
+@app.get("/")
+def health_check():
+    return {"status": "running", "docs": "/docs"}
 
 @app.post("/users", response_model = UserResponse, status_code = status.HTTP_201_CREATED) # this ensures that newly created row matches the resource
 def add_user(user: UserCreate):
@@ -37,3 +42,13 @@ def find_user(username:str):
         raise HTTPException(status_code= 404, detail = "Username not found!")
     
     return row
+
+@app.post("/extract", response_model=TicketExtraction) # response_model tells the swagger UI to display the response in what exact schema.
+def extract_request(payload: ExtractRequest):
+    row = get_user(payload.username)
+    if not row:
+        raise HTTPException(status_code = 404, detail = "Username not found")
+    ticket_detail = extract_ticket(payload.raw_text)
+
+    return ticket_detail
+
