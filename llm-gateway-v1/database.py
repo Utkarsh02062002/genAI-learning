@@ -1,3 +1,4 @@
+
 ## IN database we don't raise any error that is handled in main, this is purely SQL and database handling file
 from pydantic import BaseModel, Field
 import sqlite3
@@ -35,3 +36,16 @@ def get_user(username:str):
         ).fetchone()
         if row is None: return None
         return {"username": row["username"], "token_limit": row["token_limit"]}
+
+def deduct_tokens(username: str, token_used: int):
+    with connect_help() as conn: # what was connect_help, is this a endpoint?? "with" statement creates
+        # connect_help() a context manager A Python object that automatically sets up a resource (like 
+        # opening a database connection) and cleans it up (commits or closes it) when the indented block finishes.
+        conn.execute(
+            """
+                UPDATE users
+                SET token_limit = MAX(0, token_limit-?)
+                WHERE username = ?
+            """,
+            (token_used,username)
+        )

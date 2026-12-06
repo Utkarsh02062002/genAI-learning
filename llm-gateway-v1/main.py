@@ -1,5 +1,5 @@
 from fastapi import FastAPI, HTTPException, status
-from database import init_db, create_user, get_user
+from database import init_db, create_user, get_user, deduct_tokens
 from schemas import UserCreate, UserResponse, TicketExtraction, ExtractRequest
 import sqlite3
 from contextlib import asynccontextmanager
@@ -43,12 +43,24 @@ def find_user(username:str):
     
     return row
 
-@app.post("/extract", response_model=TicketExtraction) # response_model tells the swagger UI to display the response in what exact schema.
+@app.post("/extract", response_model=TicketExtraction) # response_model tells the 
+#swagger UI to display the response in what exact schema.
 def extract_request(payload: ExtractRequest):
-    row = get_user(payload.username)
-    if not row:
+    user = get_user(payload.username)
+
+    if not user: # if not user not checked first the error will be 500 internal error instead of
+        # 404 not found error, so first check if the user exists
         raise HTTPException(status_code = 404, detail = "Username not found")
-    ticket_detail = extract_ticket(payload.raw_text)
+    
+    if user["token_limit"] <=0:
+            raise HTTPException(status_code=429, detail ="Token quota exceeded / Too many requests")
+    
+    try:
+        parsed_ticket, token_used = extract_ticket(payload.raw_text)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail = f"LLM upstream error: {e}") # why use f-string
+    # instead of normal string here
 
-    return ticket_detail
+    deduct_tokens(payload.username, token_used)
 
+    return parsed_ticket
