@@ -19,6 +19,18 @@ def init_db(db_path: str = "app_data.db"):
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS request_logs(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT,
+            latency_ms REAL,
+            tokens_used INTEGER NOT NULL,
+            status_code INTEGER NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
     conn.close()
 
 def create_user(username: str, token_limit: int): ## params should be passed not as a class in this file. don't use class
@@ -48,4 +60,11 @@ def deduct_tokens(username: str, token_used: int):
                 WHERE username = ?
             """,
             (token_used,username)
+        )
+
+def log_request(username:str, latency_ms:float, tokens_used: int, status_code:int) -> None:
+    with connect_help() as conn:
+        conn.execute(
+            "INSERT INTO request_logs (username, latency_ms, tokens_used, status_code) VALUES (?,?,?,?)",
+            (username,latency_ms,tokens_used,status_code)
         )

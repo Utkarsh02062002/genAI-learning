@@ -1,9 +1,10 @@
 from fastapi import FastAPI, HTTPException, status
-from database import init_db, create_user, get_user, deduct_tokens
+from database import init_db, create_user, get_user, deduct_tokens, log_request
 from schemas import UserCreate, UserResponse, TicketExtraction, ExtractRequest
 import sqlite3
 from contextlib import asynccontextmanager
 from llm_client import extract_ticket
+import time
 
 
 # A **lifespan** **handler** lets you define code that runs 
@@ -46,21 +47,32 @@ def find_user(username:str):
 @app.post("/extract", response_model=TicketExtraction) # response_model tells the 
 #swagger UI to display the response in what exact schema.
 def extract_request(payload: ExtractRequest):
+    start_time = time.perf_counter()
+
+    
+
     user = get_user(payload.username)
 
     if not user: # if not user not checked first the error will be 500 internal error instead of
         # 404 not found error, so first check if the user exists
+        latency_ms = (time.perf_counter() - start_time) * 1000
+        log_request(payload.username, latency_ms,tokens_used=0,status_code=404)
         raise HTTPException(status_code = 404, detail = "Username not found")
     
     if user["token_limit"] <=0:
-            raise HTTPException(status_code=429, detail ="Token quota exceeded / Too many requests")
+        latency_ms = (time.perf_counter() - start_time) * 1000
+        log_request(payload.username, latency_ms,tokens_used=0,status_code=429)
+        raise HTTPException(status_code=429, detail ="Token quota exceeded / Too many requests")
     
     try:
         parsed_ticket, token_used = extract_ticket(payload.raw_text)
     except Exception as e:
+        latency_ms = (time.perf_counter() - start_time) * 1000
+        log_request(payload.username, latency_ms,tokens_used=0,status_code=502)
         raise HTTPException(status_code=502, detail = f"LLM upstream error: {e}") # why use f-string
     # instead of normal string here
 
     deduct_tokens(payload.username, token_used)
-
+    latency_ms = (time.perf_counter() - start_time) * 1000
+    log_request(payload.username, latency_ms, tokens_used=token_used, status_code=200)
     return parsed_ticket
