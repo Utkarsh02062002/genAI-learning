@@ -4,7 +4,7 @@ import requests
 BASE_URL = "http://127.0.0.1:8000"
 
 
-requests.post(f"{BASE_URL}/users",json = {"username":"eval_user","token_limit":1000})
+requests.post(f"{BASE_URL}/users",json = {"username":"eval_user","token_limit":10000})
 start_tokens = requests.get(f"{BASE_URL}/users/eval_user").json()["token_limit"]
 
 

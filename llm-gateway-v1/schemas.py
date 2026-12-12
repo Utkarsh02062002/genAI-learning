@@ -16,6 +16,6 @@ class ExtractRequest(BaseModel):
     raw_text: str = Field(min_length =5)
 
 class TicketExtraction(BaseModel):
-    category: Literal["bug", "feature", "billing","outage","other"]
+    category: Literal["bug", "feature", "billing","outage","other"] # what is literal why can't we just use array or list here
     urgency : int = Field(ge=1,le=5)
     action_item : str

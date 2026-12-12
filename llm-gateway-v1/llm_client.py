@@ -1,26 +1,34 @@
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
+import os
+
+load_dotenv(override=True)
+os.environ.setdefault("OLLAMA_HOST", "http://127.0.0.1:11434")
+
+from ollama import chat
 from schemas import TicketExtraction
 
 
-load_dotenv()
+MODEL_NAME = "llama3.1:8b"
 
-client = genai.Client()
 
 def extract_ticket(raw_text: str):
-    config = types.GenerateContentConfig(  # what is this config setting, how the user sends the data
-        # is that instructing the llm how the user wants the response
-        response_mime_type= "application/json",
-        response_schema=TicketExtraction,
+    response = chat(
+        model=MODEL_NAME,
+        messages=[
+            {
+                "role": "user",
+                "content": f"Extract the ticket information from this message:\n\n{raw_text}",
+            }
+        ],
+        format=TicketExtraction.model_json_schema(),
+        options={"temperature": 0},
     )
-    response = client.models.generate_content(
-        model = "gemini-4-hydrogen",
-        contents = f"Extract the ticket information from this message: \n\n {raw_text}",
-        config = config,
-    )
-    parsed_ticket =  TicketExtraction.model_validate_json(response.text)
-    tokens_used = response.usage_metadata.total_token_count or 1
+
+    parsed_ticket = TicketExtraction.model_validate_json(response.message.content)
+
+    # Ollama returns prompt_eval_count and eval_count on the response object
+    prompt_tokens = response.prompt_eval_count or 0
+    completion_tokens = response.eval_count or 0
+    tokens_used = (prompt_tokens + completion_tokens) or 1
 
     return parsed_ticket, tokens_used
-
