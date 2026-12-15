@@ -19,3 +19,7 @@ class TicketExtraction(BaseModel):
     category: Literal["bug", "feature", "billing","outage","other"] # what is literal why can't we just use array or list here
     urgency : int = Field(ge=1,le=5)
     action_item : str
+
+class ChatStreamerRequest(BaseModel):
+    username: str
+    prompt: str = Field(min_length=1)

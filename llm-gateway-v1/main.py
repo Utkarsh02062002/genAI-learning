@@ -1,10 +1,11 @@
 from fastapi import FastAPI, HTTPException, status
 from database import init_db, create_user, get_user, deduct_tokens, log_request
-from schemas import UserCreate, UserResponse, TicketExtraction, ExtractRequest
+from schemas import UserCreate, UserResponse, TicketExtraction, ExtractRequest, ChatStreamerRequest
 import sqlite3
 from contextlib import asynccontextmanager
-from llm_client import extract_ticket
+from llm_client import extract_ticket, stream_chat
 import time
+from fastapi.responses import StreamingResponse 
 
 
 # A **lifespan** **handler** lets you define code that runs 
@@ -76,3 +77,57 @@ def extract_request(payload: ExtractRequest):
     latency_ms = (time.perf_counter() - start_time) * 1000
     log_request(payload.username, latency_ms, tokens_used=token_used, status_code=200)
     return parsed_ticket
+
+@app.post("/chat/stream")
+def chat_stream(payload: ChatStreamerRequest):
+    # 1. Pre-flight checks BEFORE returning StreamingResponse (so 404/429 headers can still be sent)
+    user = get_user(payload.username)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if user["token_limit"] <= 0:
+        log_request(
+            username=payload.username,
+            endpoint="/chat/stream",
+            status_code=429,
+            tokens_used=0,
+            latency_ms=0.0,
+        )
+        raise HTTPException(status_code=429, detail="Token quota exceeded")
+
+    # 2. SSE generator wrapping stream_chat + post-stream accounting
+    def event_generator():
+        t0 = time.perf_counter()
+        tokens_used = 0
+        try:
+            for text_chunk, final_tokens in stream_chat(payload.prompt):
+                if text_chunk is not None:
+                    # Escape newlines so multi-line chunks stay valid single-event SSE frames
+                    safe_chunk = text_chunk.replace("\n", "\\n")
+                    yield f"data: {safe_chunk}\n\n"
+                if final_tokens is not None:
+                    tokens_used = final_tokens
+
+            latency_ms = round((time.perf_counter() - t0) * 1000, 1)
+            deduct_tokens(payload.username, tokens_used)
+            log_request(
+                username=payload.username,
+                endpoint="/chat/stream",
+                status_code=200,
+                tokens_used=tokens_used,
+                latency_ms=latency_ms,
+            )
+            yield "data: [DONE]\n\n"
+
+        except Exception as e:
+            latency_ms = round((time.perf_counter() - t0) * 1000, 1)
+            log_request(
+                username=payload.username,
+                endpoint="/chat/stream",
+                status_code=502,
+                tokens_used=0,
+                latency_ms=latency_ms,
+            )
+            yield f"data: [ERROR] {e}\n\n"
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")

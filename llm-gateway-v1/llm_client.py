@@ -32,3 +32,29 @@ def extract_ticket(raw_text: str):
     tokens_used = (prompt_tokens + completion_tokens) or 1
 
     return parsed_ticket, tokens_used
+
+def stream_chat(prompt: str):
+    response = chat(
+            model=MODEL_NAME,
+            messages=[
+                {
+                    "role": "user",
+                    "content": prompt,
+                }
+            ],
+            stream = True
+        )
+
+    full_text = ""
+    for chunk in response:
+        content  = chunk.message.content
+        if content:
+            full_text+=content
+            yield content, None
+
+        if chunk.done:
+            tokens_used = (chunk.eval_count or 0) + (chunk.prompt_eval_count or 0)
+            if tokens_used <=0:
+                tokens_used = max(1, len(full_text)//4)
+            yield None, tokens_used
+    
