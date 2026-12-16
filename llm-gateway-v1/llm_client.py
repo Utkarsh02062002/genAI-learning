@@ -1,8 +1,8 @@
 from dotenv import load_dotenv
 import os
 
-load_dotenv(override=True)
-os.environ.setdefault("OLLAMA_HOST", "http://127.0.0.1:11434")
+load_dotenv()
+# os.environ.setdefault("OLLAMA_HOST", "http://127.0.0.1:11434")
 
 from ollama import chat
 from schemas import TicketExtraction

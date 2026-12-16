@@ -88,7 +88,6 @@ def chat_stream(payload: ChatStreamerRequest):
     if user["token_limit"] <= 0:
         log_request(
             username=payload.username,
-            endpoint="/chat/stream",
             status_code=429,
             tokens_used=0,
             latency_ms=0.0,
@@ -112,7 +111,6 @@ def chat_stream(payload: ChatStreamerRequest):
             deduct_tokens(payload.username, tokens_used)
             log_request(
                 username=payload.username,
-                endpoint="/chat/stream",
                 status_code=200,
                 tokens_used=tokens_used,
                 latency_ms=latency_ms,
@@ -123,7 +121,6 @@ def chat_stream(payload: ChatStreamerRequest):
             latency_ms = round((time.perf_counter() - t0) * 1000, 1)
             log_request(
                 username=payload.username,
-                endpoint="/chat/stream",
                 status_code=502,
                 tokens_used=0,
                 latency_ms=latency_ms,
