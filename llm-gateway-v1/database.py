@@ -68,3 +68,17 @@ def log_request(username:str, latency_ms:float, tokens_used: int, status_code:in
             "INSERT INTO request_logs (username, latency_ms, tokens_used, status_code) VALUES (?,?,?,?)",
             (username,latency_ms,tokens_used,status_code)
         )
+
+def get_recent_logs(username: str, limit:int = 5) -> list[dict]: # why is there limit = 5? what am i storing
+    with connect_help() as conn:
+        rows = conn.execute(
+            """
+            SELECT 
+            latency_ms, tokens_used, status_code, created_at 
+            FROM request_logs 
+            WHERE username = ? 
+            ORDER BY id DESC LIMIT ?
+            """,
+            (username, limit)
+        ).fetchall()
+    return [dict(row) for row in rows] # this is how return is different in python then in cpp

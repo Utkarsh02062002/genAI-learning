@@ -1,5 +1,6 @@
 from dotenv import load_dotenv
-import os
+import json
+from database import get_user, get_recent_logs
 
 load_dotenv()
 # os.environ.setdefault("OLLAMA_HOST", "http://127.0.0.1:11434")
@@ -10,6 +11,52 @@ from schemas import TicketExtraction
 
 MODEL_NAME = "llama3.1:8b"
 
+TOOL_MAP = {
+    "get_user": get_user,
+    "get_recent_logs": get_recent_logs
+}
+
+def tool_call(username: str, prompt:str):
+    messages = [
+        { "role": "system", 
+          "content": f"You are a helpful assistant for the user '{username}'. Use the available tools when asked about their account, token balance, or recent logs.", },
+        {
+            "role": "user",
+            "content": prompt
+        }
+    ]
+    response = chat(
+        model=MODEL_NAME,
+        messages = messages,
+        tools =  [get_user, get_recent_logs]
+    )
+
+    eval_count = response.eval_count or 0
+    prompt_tokens = response.prompt_eval_count or 0
+    tokens_used = eval_count + prompt_tokens or 1
+
+    if response.message.tool_calls:
+        messages.append(response.message) # this is confusing which message is which here? and which is syntax?
+
+        for tc in response.message.tool_calls:
+            fn = TOOL_MAP[tc.function.name]
+            result = fn(**tc.function.arguments)
+
+            messages.append({"role":"tool", "content": json.dumps(result)})
+            # this message is somehow going back to LLM or to the user? or the results being shared to LLM?
+
+        response = chat(
+            model = MODEL_NAME,
+            messages= messages,
+            tools =  [get_user, get_recent_logs]
+        )
+
+        eval_count = response.eval_count or 0
+        prompt_tokens = response.prompt_eval_count or 0
+        tokens_used += eval_count + prompt_tokens or 1
+
+    return response.message.content, tokens_used
+    
 
 def extract_ticket(raw_text: str):
     response = chat(
@@ -42,7 +89,7 @@ def stream_chat(prompt: str):
                     "content": prompt,
                 }
             ],
-            stream = True
+            stream = True,
         )
 
     full_text = ""
@@ -57,4 +104,3 @@ def stream_chat(prompt: str):
             if tokens_used <=0:
                 tokens_used = max(1, len(full_text)//4)
             yield None, tokens_used
-    

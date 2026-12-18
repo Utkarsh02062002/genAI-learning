@@ -3,7 +3,7 @@ from database import init_db, create_user, get_user, deduct_tokens, log_request
 from schemas import UserCreate, UserResponse, TicketExtraction, ExtractRequest, ChatStreamerRequest
 import sqlite3
 from contextlib import asynccontextmanager
-from llm_client import extract_ticket, stream_chat
+from llm_client import extract_ticket, stream_chat, tool_call
 import time
 from fastapi.responses import StreamingResponse 
 
@@ -128,3 +128,38 @@ def chat_stream(payload: ChatStreamerRequest):
             yield f"data: [ERROR] {e}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+@app.post("/chat/tools")
+def ToolChatRequest(req: ChatStreamerRequest): # we always pass the params as pydantic model, as they are treated as URL?? 
+    # this is new I need to remember this
+    row = get_user(req.username)
+    if not row:
+        raise HTTPException(status_code=404, detail="User not found")
+    token_limit = row["token_limit"]
+
+    if token_limit <= 0:
+        raise HTTPException(status_code=429, detail="Quota Exceeded")
+
+    t0 = time.perf_counter()
+    try:
+        reply, token_used = tool_call(req.username, req.prompt)
+
+        latency_ms = round((time.perf_counter() - t0)*1000, 1)
+        deduct_tokens(req.username, token_used)
+        log_request(req.username,latency_ms=latency_ms,tokens_used=token_used,status_code=200)
+
+    except Exception as e:
+        latency_ms = round((time.perf_counter() - t0)*1000, 1)
+        log_request(
+            username = req.username,
+            status_code=502,
+            tokens_used=0,
+            latency_ms=latency_ms  # does the orientation of passing arguments matter?
+        )
+        raise HTTPException(status_code=502, detail= str(e))
+
+    return {"reply" : reply, "tokens_used" : token_used}
+
+    
+
+    
